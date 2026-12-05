@@ -7681,3 +7681,69 @@ repair itself (it does not remove the orphan threads).
 - [ ] After a hard power-off during use, the next boot logs `[blk] rootfs.hfs: NOT cleanly unmounted`
       followed by `REPAIRED the dirty volume` (or `consistent`), then reaches SpringBoard.
 - [ ] That boot takes a few seconds longer before `XNU started`.
+
+## 164. Issue 1, fourth report: "iOS 2.2.1, no graphics" is two 4.2.1 logs (2026-12-05)
+
+Report (Dec 1, Hackerman501): "I compiled iOS 2.2.1 and tried it. Came to the XNU but no Graphics
+whatsoever", with two attachments: `2026-11-25_23-24-11.log` (uploaded twice, as 35510330 and
+35705668) and `2026-11-27_13-30-29.log` (35705667).
+
+### What the attachments are [V]
+
+- The two `2026-11-25_23-24-11.log` uploads are byte-identical
+  (sha256 `1dc2e154...64c7fbe6`); `2026-11-27_13-30-29.log` is a different file
+  (`7101d9b2...5eae59`), so there are two logs, not three.
+- Both logs are **4.2.1**, not 2.2.1. The loader prints
+  `kernel 0:/ios3ds/kernel.bin @20001000 entry 20067050` and
+  `phys 20000000 virt 80000000`. 4.2.1's entry is `0x80067050` (physical
+  `0x20067050`); 2.2.1's documented entry is `0xc00657f0` (physical
+  `0x200657f0`, docs/multi-version.md 6.2).
+- `2026-11-27_13-30-29.log` (build `m1-0.4.0-339-gefe9c8e`, safe mode because L was held) is a
+  full 4.2.1 boot **with graphics**: `[monitor] first iOS frame in the CLCD buffer`, SpringBoard
+  alerts taking touches, `[gl] CA: 301 frames`, and a clean `reboot(RB_HALT)` followed by
+  `[mcu] iOS shut down`.
+- `2026-11-25_23-24-11.log` (build `m1-0.4.0-244-geb90379`, before the RSN-IE fix) is the log
+  already analysed in re-log 160: home AP `key type 2 / 13 bytes not supported (WEP?)` and the
+  "Unable to join" alert. Its graphics also work (`[gpu] spot check (CPU copy): 0 of 256 sampled
+  LCD pixels differ`, 12647 2D GPU frames), and its userspace prints
+  `Kernel version: Darwin Kernel Version 10.4.0 ... xnu-1504.58.28`, which is 4.2.1.
+- No attachment contains a 2.2.1 marker (entry `200657f0` or Darwin `9.4.1`), so the no-graphics
+  claim cannot be checked from these files. The likely mix-up is a card or `build/sd.img` that still
+  held the 4.2.1 tree while 2.2.1 was built: boot.cfg/entry decides which kernel actually runs.
+
+### Fix: the log now names the iOS it booted [V]
+
+- `boot/arm9/main.c` scans the loaded `kernel.bin` for XNU's `Darwin Kernel Version ...` string
+  (`boot/common/kernel_ver.h`, host-tested by `tests/test_kernel_ver.c`) and prints
+  `kernel version: ...` directly after `kernel: N bytes at ...`. 4.2.1 says `10.4.0`; 2.2.1 says
+  `9.4.1`.
+- Non-default builds also get `ios=<version>` in boot.cfg (`scripts/mkboot.py`); the loader prints
+  `boot.cfg: built for iOS 2.2.1` before the countdown. 4.2.1 is the default and keeps its boot.cfg
+  byte for byte (no `ios=` line), so existing hashes and cards are unchanged.
+- The monitor logs once after 180 s without a display:
+  `[monitor] no iOS display after 180 s: CLCD ctrl=... base=... size=... stride=...`. A future
+  "no graphics" report then shows whether AppleM2CLCD was never programmed (`ctrl=0`) or pointed at
+  a buffer whose pixels never changed.
+
+### Verification [V]
+
+- `make firm`, `make test` (the C `test_kernel_ver` and `test_bootcfg` pass; the four
+  `test_carryover` failures are pre-existing and reproduce on the unmodified tree).
+- `make sdimg` + `emu/run.py --time 70`: the clean 4.2.1 image prints
+  `kernel version: Darwin Kernel Version 10.4.0 ...` and reaches
+  `[monitor] first iOS frame in the CLCD buffer: mirroring it now`.
+
+### Not done
+
+- No 2.2.1 staging tree or IPSW was present, so the reported 2.2.1 no-graphics path itself was not
+  reproduced. The next report needs a log from a card that actually runs the 2.2.1 kernel.
+
+### Hardware checklist [G]
+
+- [ ] Boot the 2.2.1 card: the log starts with `boot.cfg: built for iOS 2.2.1` and shows
+      `kernel version: Darwin Kernel Version 9.4.1 ...`.
+- [ ] Boot a 4.2.1 card: no `ios=` line, and `kernel version: ... 10.4.0 ...`.
+- [ ] If 2.2.1 still shows no graphics, send `sd:/ios3ds/log.txt`. Either `[monitor] CLCD is on` is
+      missing (the kernel never programmed the CLCD) or the 180 s line shows the register state.
+- [ ] Default 2.2.1 uses the ARM9 screen copy (`gpu_mirror=0`). `IOS3DS_GPU221=1` is the opt-in
+      PICA200 path; compare only after the default boot has been logged.
