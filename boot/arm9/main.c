@@ -472,8 +472,10 @@ static void __attribute__((noreturn)) monitor(const char *phase)
             if (!nograph_since) nograph_since = tnow;
             else if (tnow - nograph_since >= 180 * T9_HZ) {
                 vu32 *r = (vu32 *)cfg.display_regs;
-                log_warn("[monitor] no iOS display after 180 s: CLCD ctrl=%08x base=%08x size=%08x stride=%08x\n",
-                         r[0], r[0x24 / 4], r[0x30 / 4], r[0x28 / 4]);
+                u32 ctrl = r[0];
+                log_warn("[monitor] no iOS display after 180 s: CLCD %s ctrl=%08x base=%08x size=%08x stride=%08x\n",
+                         (ctrl & 1) ? "on but no new frame" : "off",
+                         ctrl, r[0x24 / 4], r[0x30 / 4], r[0x28 / 4]);
                 nograph_warned = true;
             }
         }
