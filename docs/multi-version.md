@@ -738,6 +738,11 @@ time by `kernel/patcher.py`. Examples where offsets moved:
 | `devtree.bin` | `73191b10…` | `af606820…` |
 | `boot.cfg` | `a3ed4593…` | `e6accdda…` |
 
+**[V]** The `boot.cfg` hashes above predate re-log 164, which adds an
+`ios=<version>` line to every non-default build (4.1/3.1.3/2.2.1) so the loader
+can print what the card was built for; the default 4.2.1 `boot.cfg` still hashes
+`8d4079cf…`, and `kernel.bin`/`devtree.bin` are unchanged.
+
 - **[V]** 3.1.3, first QEMU run with the relocated shim: `BSD root: md0`,
   AppleFSCompression and AMFI start, then the root mount retries forever
   ("BSD root: md0" every ~1 s) with **0** md0 requests served by the ARM9 and

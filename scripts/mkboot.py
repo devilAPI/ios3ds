@@ -274,6 +274,38 @@ def use_prebuilt_shim(outdir, prebuilt):
     return blob, {}
 
 
+def check_staging(staging, version, allow_mixed=False):
+    """Refuse a staging folder that fwprep extracted for another iOS version.
+
+    Without this, `make sdimg IOS=2.2.1` on a 4.2.1 staging tree builds a card
+    whose boot.cfg and kernel patches are 4.2.1 while the caller thinks it is
+    2.2.1, and a hand-picked --staging can mix the kernel and rootfs of two
+    versions. Issue #1: a report labelled 2.2.1 was really a 4.2.1 boot.
+    A missing manifest.json is treated as an old/unmanaged staging folder.
+    IOS3DS_ALLOW_MIXED_STAGING=1 keeps the bring-up escape hatch.
+    """
+    man = os.path.join(staging, "manifest.json")
+    if not os.path.isfile(man):
+        return
+    try:
+        with open(man) as f:
+            src = json.load(f)["source"]
+    except (OSError, TypeError, ValueError, KeyError) as e:
+        raise SystemExit("[mkboot] cannot read %s: %s" % (man, e))
+    if not isinstance(src, dict):
+        raise SystemExit("[mkboot] cannot read %s: 'source' is not an object" % man)
+    want = versions.get(version)["build"]
+    if src.get("product") == "iPod2,1" and src.get("build") == want:
+        return
+    if allow_mixed:
+        return
+    raise SystemExit(
+        "[mkboot] %s holds %s %s, not iOS %s (%s): the card would mix versions\n"
+        "  (extract it with 'make fwprep IPSW=... IOS=%s' or pick the matching\n"
+        "   staging directory; IOS3DS_ALLOW_MIXED_STAGING=1 overrides this)."
+        % (staging, src.get("product"), src.get("build"), version, want, version))
+
+
 def build(staging, outdir, cmdline=None, patches=True, verbose=True,
           prebuilt=None, hfsplus=None, rootfs_add=None, cydia=True, cydia_cache=None,
           tlsfix=True, sandbox_open=False, music=None, test_song=True,
@@ -285,6 +317,12 @@ def build(staging, outdir, cmdline=None, patches=True, verbose=True,
     import dtgen
     import patcher
 
+    check_staging(staging, version,
+                  os.environ.get("IOS3DS_ALLOW_MIXED_STAGING", "").lower()
+                  in ("1", "yes", "on", "true"))
+    if verbose:
+        print("[mkboot] iOS %s (%s), staging %s"
+              % (version, versions.get(version)["build"], staging))
     virt_base = versions.virt_base(version)
     blob = open(os.path.join(staging, "kernelcache.macho"), "rb").read()
     mo = MachO(blob)
