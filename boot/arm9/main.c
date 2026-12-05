@@ -13,6 +13,7 @@
  */
 #include "ios3ds.h"
 #include "util.h"
+#include "kernel_ver.h"
 #include "console.h"
 #include "log.h"
 #include "blksrv.h"
@@ -445,6 +446,8 @@ static void __attribute__((noreturn)) monitor(const char *phase)
         camera_poll();              /* sensor power + I2C set-up for the shim (docs/camera.md) */
         static bool ios_display, x_latched;
         static int screen_mode;
+        static bool nograph_warned;
+        static u32 nograph_since;
         /* screen copy pacing: <= 15 fps; while md0 is busy (a request in the
            last 100 ms) only every 500 ms, because the ARM11 kernel stalls on
            each block request until this loop serves it */
@@ -459,6 +462,21 @@ static void __attribute__((noreturn)) monitor(const char *phase)
         u32 blit_gap = io_busy ? T9_HZ / 2 : T9_HZ / 15;
         /* the PICA200 copies the screen while its frames keep coming (gpumirror.c) */
         bool disp_on = cfg.display_regs && display_active(cfg.display_regs);
+        /* Issue #1: a tester reported "no graphics" on 2.2.1 but attached no
+           2.2.1 log. If the CLCD is still dark after three minutes, record the
+           register page: it tells whether AppleM2CLCD was never programmed
+           (ctrl=0) or wrote a buffer whose pixels never changed. */
+        if (disp_on) {
+            nograph_since = 0;
+        } else if (!nograph_warned && cfg.display_regs) {
+            if (!nograph_since) nograph_since = tnow;
+            else if (tnow - nograph_since >= 180 * T9_HZ) {
+                vu32 *r = (vu32 *)cfg.display_regs;
+                log_warn("[monitor] no iOS display after 180 s: CLCD ctrl=%08x base=%08x size=%08x stride=%08x\n",
+                         r[0], r[0x24 / 4], r[0x30 / 4], r[0x28 / 4]);
+                nograph_warned = true;
+            }
+        }
         bool gpu_copy = gm_live(tnow, disp_on);
         /* stereo3d=1 + slider up: only home frames get the two-eye copy and
            the barrier (docs/stereo3d.md). The slider comes from the MCU box. */
@@ -772,6 +790,8 @@ void a9_main(int argc, char **argv)
     if (n >= (int)sizeof(cfgbuf) - 1)
         log_err("boot.cfg is larger than %u bytes: the rest is ignored\n", (unsigned)sizeof(cfgbuf) - 1);
     parse_bootcfg(cfgbuf);
+    if (cfg.ios[0])
+        logp("boot.cfg: built for iOS %s\n", cfg.ios);
     log_ts = cfg.log_ts != 0;
     blksrv_profile(cfg.ioprof, clk_ticks, T9_HZ);
     stamp("boot.cfg read");
@@ -816,6 +836,14 @@ void a9_main(int argc, char **argv)
         monitor("kernel load failed");
     }
     log_ok("kernel: %u bytes at %08x\n", ksize, cfg.kernel_pa);
+    /* Say which iOS this really is: the kernel image keeps XNU's version
+       string (issue #1, re-log 164). A 2.2.1 image says Darwin 9.4.1, a 4.2.1
+       image Darwin 10.4.0; this line is what tells a mislabelled log apart. */
+    char kver[KERNEL_VER_MAX + 1];
+    if (kernel_version_string((const u8 *)cfg.kernel_pa, ksize, kver, sizeof(kver)))
+        log_ok("kernel version: %s\n", kver);
+    else
+        log_warn("kernel version: no 'Darwin Kernel Version' string in kernel.bin\n");
     r = sd_load(cfg.devtree, (void *)cfg.devtree_pa, cfg.bootargs_pa - cfg.devtree_pa, &dsize);
     if (r) {
         log_err("devtree load failed (%d)\n", r);

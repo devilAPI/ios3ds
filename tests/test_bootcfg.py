@@ -96,6 +96,11 @@ int main(void)
     CHECK(!strcmp(cfg.gps, "52.5200,13.4050"));
     CHECK(!strcmp(cfg.cmdline, "debug=0x8"));
 
+    parse("");
+    CHECK(cfg.ios[0] == 0);                     /* 4.2.1 cards have no ios= line */
+    parse("ios=2.2.1\n");
+    CHECK(!strcmp(cfg.ios, "2.2.1"));           /* issue #1: version printed in log.txt */
+
     parse("boot_delay=0\n");
     CHECK(cfg.hwtest == 0);                     /* hardware test off by default */
     parse("hwtest=1\n");

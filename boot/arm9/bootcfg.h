@@ -9,6 +9,7 @@
 
 typedef struct {
     char kernel[64], devtree[64], shim[64], rootfs[64];
+    char ios[12];        /* boot.cfg ios= (non-default builds): the version the card was built for */
     u32 shim_pa;
     u32 kernel_pa, entry_pa, devtree_pa, bootargs_pa, ring_pa, ring_size, top_pa;
     u32 phys_base, virt_base, mem_size;

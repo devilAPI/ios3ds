@@ -113,6 +113,7 @@ test:
 	$(CC) -Wall -Wextra -O1 -o $(BUILD)/test_n3ds tools/ios3ds-input/tests/test_n3ds.c && $(BUILD)/test_n3ds
 	$(CC) -Wall -Wextra -O1 -Iboot/common -o $(BUILD)/test_als tests/test_als.c -lm && $(BUILD)/test_als
 	$(CC) -Wall -Wextra -O1 -Iboot/common -Iboot/arm9 -o $(BUILD)/test_blkcache tests/test_blkcache.c boot/arm9/blkcache.c && $(BUILD)/test_blkcache
+	$(CC) -Wall -Wextra -O1 -Iboot/common -o $(BUILD)/test_kernel_ver tests/test_kernel_ver.c && $(BUILD)/test_kernel_ver
 	$(PYTHON) scripts/check-stub-symbols.py
 
 release:

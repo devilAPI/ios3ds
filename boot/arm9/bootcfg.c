@@ -110,6 +110,9 @@ void parse_bootcfg(char *txt)
                 } else if (!strncmp(key, "rootfs", 7)) {
                     strlcpy_(cfg.rootfs, val, sizeof(cfg.rootfs));
                     known = true;
+                } else if (!strncmp(key, "ios", 4)) {
+                    strlcpy_(cfg.ios, val, sizeof(cfg.ios));
+                    known = true;
                 } else if (!strncmp(key, "shim", 5)) {
                     strlcpy_(cfg.shim, val, sizeof(cfg.shim));
                     known = true;
