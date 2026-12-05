@@ -7721,14 +7721,27 @@ whatsoever", with two attachments: `2026-11-25_23-24-11.log` (uploaded twice, as
   `boot.cfg: built for iOS 2.2.1` before the countdown. 4.2.1 is the default and keeps its boot.cfg
   byte for byte (no `ios=` line), so existing hashes and cards are unchanged.
 - The monitor logs once after 180 s without a display:
-  `[monitor] no iOS display after 180 s: CLCD ctrl=... base=... size=... stride=...`. A future
+  `[monitor] no iOS display after 180 s: CLCD off ctrl=...` (or `CLCD on but no new frame ...`). A future
   "no graphics" report then shows whether AppleM2CLCD was never programmed (`ctrl=0`) or pointed at
   a buffer whose pixels never changed.
 
+### Build-time guard [V]
+
+`scripts/mkboot.py` now reads the staging `manifest.json` and refuses a tree extracted for another
+build (`check_staging`, `tests/test_mkboot.py`). `make sdimg IOS=2.2.1` on a 4.2.1 staging folder
+used to write a card the caller believed was 2.2.1; it now exits with
+`holds iPod2,1 8C148, not iOS 2.2.1 (5H11a)`. `IOS3DS_ALLOW_MIXED_STAGING=1` is the bring-up
+override, and a staging folder without a manifest (old `fwprep`) is still accepted. The build also
+prints `[mkboot] iOS 2.2.1 (5H11a), staging build/fw-2.2.1/staging` before it starts. The installer
+already had the same check in `check_staging`; the source `make sd`/`make sdimg` path did not.
+[other-versions.md](other-versions.md) now also says which boot lines name the iOS, and the
+older-version `boot.cfg` hashes in [multi-version.md](multi-version.md) are marked as
+predating the `ios=` line.
+
 ### Verification [V]
 
-- `make firm`; `test_kernel_ver` and `test_bootcfg` pass. `make test` still shows only the four
-  pre-existing `test_carryover` failures, which reproduce on the unmodified tree.
+- `make firm`; `test_kernel_ver`, `test_bootcfg` and `test_mkboot` (7 checks) pass. `make test` still
+  shows only the four pre-existing `test_carryover` failures, which reproduce on the unmodified tree.
 - `make sdimg` + `emu/run.py --time 70`: the clean 4.2.1 image prints
   `kernel version: Darwin Kernel Version 10.4.0 ...` and reaches
   `[monitor] first iOS frame in the CLCD buffer: mirroring it now`.
