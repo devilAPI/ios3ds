@@ -7727,8 +7727,8 @@ whatsoever", with two attachments: `2026-11-25_23-24-11.log` (uploaded twice, as
 
 ### Verification [V]
 
-- `make firm`, `make test` (the C `test_kernel_ver` and `test_bootcfg` pass; the four
-  `test_carryover` failures are pre-existing and reproduce on the unmodified tree).
+- `make firm`; `test_kernel_ver` and `test_bootcfg` pass. `make test` still shows only the four
+  pre-existing `test_carryover` failures, which reproduce on the unmodified tree.
 - `make sdimg` + `emu/run.py --time 70`: the clean 4.2.1 image prints
   `kernel version: Darwin Kernel Version 10.4.0 ...` and reaches
   `[monitor] first iOS frame in the CLCD buffer: mirroring it now`.
