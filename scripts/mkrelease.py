@@ -28,6 +28,7 @@ import glob
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -79,8 +80,11 @@ FORBIDDEN_NAMES = ("kernel.bin", "devtree.bin", "rootfs.hfs", "kernelcache", "de
                    "dyld_shared_cache", "fakeio.bin", "boot.cfg", "manifest.json")
 FORBIDDEN_EXT = (".ipsw", ".img3", ".dmg", ".hfs", ".macho")
 # content signatures of Apple images: IMG3, decompressed/compressed kernelcache,
-# dyld cache, Apple flat device tree marker
-MAGICS = (b"3gmI", b"complzss", b"dyld_v1 ", b"Darwin Kernel Version")
+# dyld cache, Apple flat device tree marker. XNU's banner must carry its version:
+# our own firmware contains the bare "Darwin Kernel Version " search needle and
+# error text (boot/common/kernel_ver.h, boot/arm9/main.c), which is not Apple's.
+MAGICS = (b"3gmI", b"complzss", b"dyld_v1 ")
+MAGIC_RE = re.compile(rb"Darwin Kernel Version \d+\.\d+\.\d+")
 
 
 def sha256(path):
@@ -102,6 +106,9 @@ def check_clean(name, data):
     for m in MAGICS:
         if m in data:
             raise SystemExit("[mkrelease] refusing %s: contains %r (Apple firmware content?)" % (name, m))
+    m = MAGIC_RE.search(data)
+    if m:
+        raise SystemExit("[mkrelease] refusing %s: contains %r (Apple firmware content?)" % (name, m.group(0)))
 
 
 def missing_imports(srcs):

@@ -82,7 +82,7 @@ the zip's `--ios` parsing and rejection of unknown versions.
 
 ## Provenance: what may ship
 
-`scripts/mkrelease.py` packs an explicit allowlist and refuses files that look Apple-derived, by name (`kernel*`, `devtree*`, `devicetree*`, `rootfs.hfs`, `*.ipsw`, `*.img3`, `*.dmg`, `keys-*`, `boot.cfg`, `fakeio.bin`, ...) and, for the binaries, by content (IMG3 / kernelcache / dyld cache signatures, HFS+ headers). The CI smoke test checks the unpacked zip again.
+`scripts/mkrelease.py` packs an explicit allowlist and refuses files that look Apple-derived, by name (`kernel*`, `devtree*`, `devicetree*`, `rootfs.hfs`, `*.ipsw`, `*.img3`, `*.dmg`, `keys-*`, `boot.cfg`, `fakeio.bin`, ...) and, for the binaries, by content (IMG3 / kernelcache / dyld cache signatures, a versioned XNU banner such as `Darwin Kernel Version 10.4.0`, HFS+ headers). The bare `Darwin Kernel Version ` needle in our own firmware is not a signature. The CI smoke test checks the unpacked zip again.
 
 | File | Shipped? | Why |
 |---|---|---|

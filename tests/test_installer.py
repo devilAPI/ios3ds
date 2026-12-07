@@ -148,6 +148,16 @@ class TestReleasePackaging(unittest.TestCase):
                        "IOS3DS_GPU313", "IOS3DS_GPU221"):
             self.assertIn(marker, page, marker)
 
+    def test_content_check_allows_our_firmware_needle(self):
+        # boot/common/kernel_ver.h searches for the bare banner and arm9/main.c
+        # prints it in an error; neither is Apple's kernel, so the release check
+        # must not refuse our own ios3ds.firm (the package job used to fail here).
+        ours = (b"\x00kernel version: no 'Darwin Kernel Version' string in kernel.bin\x00"
+                b"Darwin Kernel Version \x00")
+        mkrelease.check_clean("prebuilt/ios3ds.firm", ours)
+        with self.assertRaises(SystemExit):
+            mkrelease.check_clean("prebuilt/ios3ds.firm", b"Darwin Kernel Version 10.4.0: Wed Oct 20 20:06:26 PDT 2010")
+
 
 if __name__ == "__main__":
     unittest.main()
