@@ -7760,3 +7760,110 @@ predating the `ios=` line.
       missing (the kernel never programmed the CLCD) or the 180 s line shows the register state.
 - [ ] Default 2.2.1 uses the ARM9 screen copy (`gpu_mirror=0`). `IOS3DS_GPU221=1` is the opt-in
       PICA200 path; compare only after the default boot has been logged.
+
+## 165. Issue 1, fifth report: Wi-Fi dies after five minutes, cameras only stream once, mic silent, 3.1.3/2.2.1 panic on hardware
+
+Report (Dec 9, Hackerman501, build `m1-0.4.0-354-g66327a3`): on iOS 4.2.1 the
+home Wi-Fi connected for the first time, then **after ~5 minutes the link was
+gone and Settings listed no networks**; **Camera.app showed nothing**;
+**Voice Memos recorded silence**; `log.txt` was in `sd:/ios3ds/` and its file
+timestamp was `11.01.2024 00:00`; iOS **3.1.3** and **2.2.1** reached XNU and
+then panicked. The 2.2.1 install also needed the iTunesDB helper, which the
+release zip did not contain.
+
+### What the logs show [V]
+
+- **4.2.1, Camera.app:** the first stream is healthy (`[cam] outer left camera
+  streaming ...`, 20 frames, dump `CAM00000021.RAW`). Every later stream starts
+  the sensor successfully but gets **no FIFO data** (`CAM_CNT c610c600`,
+  `stat 00000000`, the sensor registers still `SEQ_STATE 0003`). Auto-brightness
+  keeps the camera clock on after the first stop (`als_ready`), so `power(true)`
+  returned early and the CAM blocks never got their power-on reset.
+- **4.2.1, Wi-Fi:** the first iOS scan completes in 415 ms, then no later scan
+  ever gets `SCAN_COMPLETE` although BSSINFO events arrive; after the link drops
+  Settings scans time out and lists nothing. `A.rxlen` can hold one data frame
+  after iOS stops reading; every state then skipped `pump()`, which also hid
+  `SCAN_COMPLETE` and every later WMI event.
+- **4.2.1, microphone:** the first second has real samples (`peak 18735
+  rms 1085.0`), then the ADC reports `peak 15 rms 3.0`. The shim's `aud_mic_t`
+  diag area was 16 bytes short, so the ARM9's `arm9_magic`/`disabled` words
+  started at byte 80 and shared a cache line with the shim's diag fields (the
+  shim's 96-byte clean could write a stale ARM9 value back). iOS's CS42L58
+  driver also rewrites the CODEC when input starts, dropping the mic bias/PGA.
+- **3.1.3 and 2.2.1:** both panic immediately after the jump with
+  `sleh_abort at interrupt context` (3.1.3 caller `_sleh_abort+0x450`,
+  2.2.1 `_sleh_abort+0x308`). Disassembling the public 7E18 and 5H11a
+  kernels showed why: their `cpu_data` timer block is 4 bytes higher than
+  4.x. `_s5l8900x_get_timebase` adds `+0x54/+0x58` (4.x `+0x50/+0x54`) and
+  `_ml_set_decrementer` stores `+0x64` (4.x `+0x60`). The shim used the 4.x
+  offsets, so every `set_decrementer` corrupted `cpu_data` at `+0x60`; the
+  first interrupt then hit the abort path.
+
+### Fixes [V]
+
+- `boot/arm9/camera.c`: `start()` detects that the camera clock is already on
+  and runs `cam_block_init()` for the new session (logged as `CAM blocks reset
+  for a new camera session`); the per-10 s frame counters start at zero per
+  session instead of showing the previous session's total.
+- `boot/arm9/wifi/ar6k.c`: the state machine always pumps the mailbox. A data
+  frame arriving while `A.rxlen` is full is dropped and counted (`rx_drop`,
+  first/256th logged) instead of stopping all management traffic; a WMI
+  disconnect clears the stale frame.
+- `boot/arm9/audio.c`: the mic analog front end (`mic_frontend()`: ADC select,
+  impedance, bias, PGA) is re-applied every time the ADC is powered up, and
+  page 1 registers 0x47/0x48/0x49/0x51 are logged. `aud_mic_t.diag_pad`
+  grew to 7 words so the ARM9 line starts at byte 96 again; the shim clears
+  its ring on first use so a stale FCRAM image cannot print a garbage
+  `[mic] 1 s` line.
+- `scripts/versions.py` + `scripts/mkboot.py` + `kernel/shim/entry.S`: new
+  per-version `cpu_data_abstime_off`/`cpu_data_decrementer_off` (0x54/0x64 for
+  3.1.3 and 2.2.1; 4.x keeps 0x50/0x60). This is the 3.1.3/2.2.1 panic fix.
+- FAT timestamps: `FF_FS_NORTC = 0` and `get_fattime()` now reads the MCU RTC
+  (`mcu_fat_time()`, cached) instead of using the compile-time
+  `11.01.2024 00:00`. `log.c` creates `sd:/ios3ds/logs/` from the first boot.
+- Release: `tools/music-itdb/{Makefile,mkitdb.c}` are packaged, and
+  `mkrootfs.py` builds `build/mkitdb` on demand when the source is present.
+- `Makefile`: host tests compile with `-std=gnu11` (GCC 16 defaults to a newer
+  C mode where the freestanding `strchr` prototype clashes).
+
+### Verification [V]
+
+- `make test` passes (146 Python tests + all host C tests) after the
+  `-std=gnu11` fix. The camera host test and the audio host test (including
+  the `mic=0` path and the layout size) pass.
+- `versions.get("3.1.3"/"2.2.1")` offsets and the `entry.S` macros are covered
+  by `tests/test_versions.py`; the log-folder, camera-restart, Wi-Fi-pump,
+  mic-front-end and RTC-timestamp paths by `tests/test_issue1.py`; the release
+  packaging by `tests/test_installer.py`.
+- No arm-none-eabi toolchain was available in this worktree, so the ARM9/
+  shim images themselves were not rebuilt here. **The next card must use a
+  fresh `make firm`/`make shim`/`make sdimg`**; the old payload cannot test
+  the offset fix.
+
+### Not done [G]
+
+- Dual-boot (three `.firm`s) was requested but is a separate feature: the
+  launcher/chainloader swap, per-version SD folders and the installer UI need
+  their own design. For testing, keep three SD trees (or three cards) and
+  point the launcher at the matching `ios3ds-<version>.firm`.
+- The 4.2.1 Wi-Fi fix addresses a stalled RX path; if the AR6014 firmware
+  itself stops answering after five minutes, the next log will show it (the
+  new `htc: dropped a data frame` line and the existing scan timeout are the
+  markers).
+
+### Hardware checklist [G]
+
+- [ ] 4.2.1: open Camera.app twice; the second session must log `CAM blocks
+      reset for a new camera session`, then deliver frames. Switch front/back
+      and open it again.
+- [ ] 4.2.1: join the home AP, use Settings scans after 5+ minutes, and
+      confirm scans still complete and the network list stays populated.
+- [ ] 4.2.1: record ~10 s in Voice Memos; `[mic] 1 s` must stay well above
+      `peak 15`, and the memo must contain audible sound. The `[mic] CODEC on`
+      line now includes `1:51` (bias) and `1:47` (PGA).
+- [ ] 3.1.3 and 2.2.1: rebuild the card (`make firm shim sdimg IOS=...`), then
+      boot: the panic should be gone. Send `log.txt` either way.
+- [ ] Check the FAT timestamp of `sd:/ios3ds/log.txt` and of an archived
+      `logs/*.log`: it must match the console clock, not 2024-01-11.
+- [ ] 2.2.1: `python3 install.py --ios 2.2.1 ...` must build/run `mkitdb`
+      (libgpod-dev) without a manual download.
