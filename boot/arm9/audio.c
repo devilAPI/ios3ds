@@ -151,6 +151,22 @@ static void depop_off(void)
            (unsigned)(d & 1));
 }
 
+/* The analog front end the built-in microphone needs: ADC input select,
+   impedance, bias, PGA.  Applied at boot and again every time iOS powers the
+   ADC: its CS42L58 driver rewrites these registers when an input stream
+   starts, and issue 1 (2026-12-09) showed the mic going silent after the
+   first second (bias/PGA cleared by that rewrite). */
+static void mic_frontend(void)
+{
+    cdc_mask(P100, 34, 0, 4);                   /* mic ADC output select */
+    cdc_mask(1, 48, 0x40, 0xC0);                /* ADC input impedance, P and M terminal */
+    cdc_mask(1, 49, 0x40, 0xC0);
+    cdc_write(P101, 51, 3);                     /* mic bias (hw_cal default) */
+    cdc_mask(P101, 65, 0, 0x3F);                /* PGA gain correction 0 */
+    cdc_mask(P101, 66, 2, 3);                   /* quick charge (hw_cal default) */
+    cdc_write(1, 47, 43);                       /* mic PGA */
+}
+
 bool audio_init(void)
 {
     cdc_bus_init();
@@ -232,13 +248,7 @@ bool audio_init(void)
     /* microphone side: libn3ds microphoneInit() without the calibration
        filters (the CODEC's reset defaults pass audio through). The ADC itself
        is powered only while iOS records (mic_start). */
-    cdc_mask(P100, 34, 0, 4);                   /* mic ADC output select */
-    cdc_mask(1, 48, 0x40, 0xC0);                /* ADC input impedance, P and M terminal */
-    cdc_mask(1, 49, 0x40, 0xC0);
-    cdc_write(P101, 51, 3);                     /* mic bias (hw_cal default) */
-    cdc_mask(P101, 65, 0, 0x3F);                /* PGA gain correction 0 */
-    cdc_mask(P101, 66, 2, 3);                   /* quick charge (hw_cal default) */
-    cdc_write(1, 47, 43);                       /* mic PGA */
+    mic_frontend();
 
     codec_ok = true;
     log_ok("[audio] CODEC id %02x rev %02x: DAC %s, %s, I2S1_CNT %04x, hp_codec %u\n", id, rev,
@@ -365,6 +375,7 @@ static void mic_poll(volatile aud_stat_t *st)
     want = micr->want && mic.enabled;
     if (want != mic.adc && codec_ok) {
         if (want) {
+            mic_frontend();                      /* iOS reset the CODEC on input start */
             cdc_mask(P0, 81, 0x80, 0x80);       /* ADC powered up */
             cdc_mask(P0, 82, 0, 0x80);          /* ADC unmuted */
         } else {
@@ -378,10 +389,12 @@ static void mic_poll(volatile aud_stat_t *st)
                (GBATEK 3DS TSC / TI TSC2117). Read after ADC power-up: this is
                the evidence a hardware run needs to separate a CODEC-level
                problem from iOS's input gain. rms numbers are x256. */
-            log_ok("[mic] CODEC on: 0:51=%02x 52=%02x 53=%02x | 1:2e=%02x 2f=%02x 30=%02x 31=%02x | "
-                   "100:22=%02x 31=%02x 77=%02x | 101:33=%02x 41=%02x 42=%02x | I2S1 %04x I2S2 %04x\n",
+            log_ok("[mic] CODEC on: 0:51=%02x 52=%02x 53=%02x | 1:2e=%02x 2f=%02x 30=%02x 31=%02x "
+                   "47=%02x 48=%02x 49=%02x 51=%02x | 100:22=%02x 31=%02x 77=%02x | "
+                   "101:33=%02x 41=%02x 42=%02x | I2S1 %04x I2S2 %04x\n",
                    cdc_read8(P0, 0x51), cdc_read8(P0, 0x52), cdc_read8(P0, 0x53),
                    cdc_read8(1, 0x2E), cdc_read8(1, 0x2F), cdc_read8(1, 0x30), cdc_read8(1, 0x31),
+                   cdc_read8(1, 0x47), cdc_read8(1, 0x48), cdc_read8(1, 0x49), cdc_read8(1, 0x51),
                    cdc_read8(P100, 0x22), cdc_read8(P100, 0x31), cdc_read8(P100, 0x77),
                    cdc_read8(P101, 0x33), cdc_read8(P101, 0x41), cdc_read8(P101, 0x42),
                    *(vu16 *)I2S1_CNT_PA, *(vu16 *)I2S2_CNT_PA);

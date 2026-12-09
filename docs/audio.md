@@ -305,6 +305,18 @@ Two things decide it:
   - While `aud_mic_t.want` is set, it powers and unmutes the CODEC's ADC (page 0 registers 81/82).
   - It logs the shim's mic state changes (`[audio] mic on/off/...`), a CODEC register readback when the ADC is powered (`[mic] CODEC on: ...`: page 0 0x51/0x52 mute and power, page 1 0x2e-0x31 bias/PGA/ADC inputs, page 100 0x22/0x31/0x77, page 101 0x33/0x41/0x42, I2S1/2_CNT) and one level report per second: `[mic] 1 s: FIFO peak ... rms ..., iOS peak ... rms ... (N frames)`. The FIFO numbers are raw MIC samples before the shim's gain compensation; the iOS numbers are what was actually handed to the input stream. RMS is printed with one decimal. These lines settle whether a silent recording is a CODEC/analog problem (small FIFO peak) or a gain-route problem (large FIFO peak, small iOS peak).
   - `boot.cfg mic=0` sets `disabled` in its own cache line, and the shim then never touches the MIC block.
+  - **Issue 1, 2026-12-09:** Voice Memos recorded one second of quiet,
+    non-zero samples and then digital silence (`[mic] 1 s: FIFO peak 18735
+    rms 1085.0`, then `peak 15 rms 3.0`). iOS's CS42L58 driver rewrites the
+    CODEC when the input stream starts, so the ARM9 now re-applies the
+    analog front end (`mic_frontend()`: ADC output select, input impedance,
+    mic bias, PGA) every time it powers the ADC, and logs page 1 registers
+    0x47/0x48/0x49/0x51 as well. The mic ring is also cleared on first use,
+    so a stale FCRAM image can no longer print a garbage `[mic] 1 s` line
+    before the first recording. The struct's diag area was 16 bytes short,
+    so `arm9_magic`/`disabled` started at byte 80 and shared a cache line
+    with the shim's diag fields: the shim's 96-byte clean could write a
+    stale ARM9 value back. The ARM9 line now starts at byte 96 again.
 - **QEMU:** `ctr_mic_init` (in `ctr_csnd.c`) models the MIC block (GBATEK layout).
   - Its source is set with `IOS3DS_MIC=ramp|sine:HZ:AMP|file.wav`.
   - `IOS3DS_MIC_FIFO=n` enlarges the FIFO, so a slow emulated ARM9 does not hide other problems.

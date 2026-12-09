@@ -142,7 +142,10 @@ typedef struct {
     uint32_t diag_out_peak; /* delivered to iOS's input stream (after compensation) */
     uint32_t diag_out_sq_lo, diag_out_sq_hi;
     uint32_t diag_frames;   /* frames accumulated */
-    uint32_t diag_pad[3];
+    /* pad to the end of cache line 2: the ARM9 line must start at byte 96,
+       or mic_publish()'s 96-byte clean and the ARM9's 32-byte write-backs
+       share a line (issue 1, 2026-12-09: a stale ARM9 value could come back) */
+    uint32_t diag_pad[7];
     /* written by the ARM9 (cache line 3) */
     uint32_t arm9_magic;    /* AUD_MIC_MAGIC: the next field is valid */
     uint32_t disabled;      /* boot.cfg mic=0: the shim never touches the MIC block */

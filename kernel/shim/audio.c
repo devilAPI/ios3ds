@@ -637,9 +637,12 @@ static void mic_want(u32 on, u32 now)
     volatile aud_mic_t *m = mic_ring();
     if (!m) return;
     if (m->magic != AUD_MIC_MAGIC) {            /* first use: our lines are ours from now on */
+        /* The ring is a fixed FCRAM address and survives a warm reset.  Clear
+           it before saying it is ours, or the ARM9 logs a stale/garbage
+           "[mic] 1 s" report before the first stream (issue 1, 2026-12-09). */
+        for (u32 i = 0; i < 96 / 4; i++) ((volatile u32 *)m)[i] = 0;
         m->magic = AUD_MIC_MAGIC;
         m->state = AUD_MIC_OFF;
-        m->wr = m->overruns = m->starts = m->want = m->why = 0;
         mic_publish(m);
     }
     if (on == A.mic_want) return;
