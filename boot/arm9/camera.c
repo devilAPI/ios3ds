@@ -50,6 +50,7 @@ static bool powered;
 static bool als_want, als_ready;    /* ambient light sampling (New models, docs/mcu.md section 13) */
 static u32 t_started, diag_step;    /* camera_poll's diagnostic dumps after a start */
 static u32 t_stat;                  /* last 10 s statistics line */
+static u32 stat_frames0, stat_ovr0; /* baselines for the per-10 s "frames in the last 10 s" */
 static u32 t_watch;                 /* last independent CAM_STAT sample */
 static u32 watch_n, watch_max, watch_full;   /* ARM9's own FIFO observer, one sample per monitor loop */
 
@@ -555,8 +556,21 @@ static void start(u32 cam)
 {
     const camdev_t *c = &cams[cam];
     u32 err, t0 = t9();
+    bool was_powered = powered;
     publish(CAM_ST_STARTING, 0);
     power(true);
+    /* Issue 1, 2026-12-09: the first Camera.app session worked, every later
+       one found no data although the sensor registers read back correctly.
+       Auto-brightness keeps the camera clock on between sessions (als_ready),
+       so power(true) returns early and the CAM blocks never get the reset the
+       cam module gives them on a cold start.  Do that reset for every session
+       after the first, while the clock is already running. */
+    if (was_powered) {
+        cam_block_init();
+        logp("[cam] CAM blocks reset for a new camera session\n");
+    }
+    stat_frames0 = box->frames;
+    stat_ovr0 = box->overruns;
     if (active >= 0 && active != (int)cam) {
         apt_standby(&cams[active]);
         active = -1;
@@ -703,16 +717,15 @@ void camera_init(u32 shim_pa, bool enable, bool self_test)
 
 void camera_poll(void)
 {
-    static u32 frames0, ovr0;
     u32 seq, want;
     if (!box || !enabled || box->magic != CAM_MBOX_MAGIC) return;
     if (active >= 0) watch_sample();
     if (active >= 0 && t9() - t_stat > 10u * 65457u) {      /* every 10 s while a camera runs */
         u32 f = box->frames, o = box->overruns;
         t_stat = t9();
-        diag_shim(cams[active].name, f - frames0, o - ovr0, box->gap_max);
-        frames0 = f;
-        ovr0 = o;
+        diag_shim(cams[active].name, f - stat_frames0, o - stat_ovr0, box->gap_max);
+        stat_frames0 = f;
+        stat_ovr0 = o;
         watch_report("10 s");
     }
     /* dumps 0.2 s, 1 s and 5 s after a start: the CAM blocks (with the shim's
@@ -724,7 +737,8 @@ void camera_poll(void)
             diag_cam_block(tag[diag_step]);
             diag_toggles();
             if (diag_step == 2) diag_sensor(&cams[active]);
-            diag_shim(cams[active].name, box->frames, box->overruns, box->gap_max);
+            diag_shim(cams[active].name, box->frames - stat_frames0, box->overruns - stat_ovr0,
+                      box->gap_max);
             diag_step++;
         }
     }

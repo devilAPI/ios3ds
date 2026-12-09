@@ -150,6 +150,15 @@ previous sensor into standby first.
   frames.
 - STOP cleans all three frame buffers; the ARM9 then copies the two newest
   complete frames out of them (section 4.1).
+- **Camera restart (issue 1, 2026-12-09):** the first Camera.app session
+  streamed 20 frames, but every stream started after it saw no data at all
+  (`still probing: no data yet`, `CAM_CNT c610c600`, sensor registers still
+  correct). Auto-brightness (`als_ready`) keeps the camera clock on after a
+  stop, so `power(true)` returned early on the next start and the CAM blocks
+  never got the cam module's power-on reset. `start()` now calls
+  `cam_block_init()` when it finds the clock already on and logs `CAM blocks
+  reset for a new camera session`. The per-10 s `frames` count now starts at
+  zero for each session instead of showing the previous session's total.
 
 ### 3.3 Status numbers in `[cam] stream N: ... status X`
 These are the **sysctl request status** (`CAM_ERR_*` in `boot/common/cam_proto.h`),
