@@ -57,6 +57,10 @@ SOURCES = [
     # per-version patch sets and rootfs overlays (experimental IOS=4.1 build)
     "kernel/patchsets/*.json", "rootfs/overlay-*.json",
     "tools/ios3ds-audio/dt_audio.py", "tools/ios3ds-mcu/dt_mcu.py",
+    # iOS 2.2.1's iTunesDB helper: the installer builds this on the user's PC
+    # (needs libgpod).  Issue 1 (2026-12-09): the release had neither the
+    # source nor this Makefile, so a 2.2.1 install stopped at mkrootfs.
+    "tools/music-itdb/Makefile", "tools/music-itdb/mkitdb.c",
     "tools/ios3ds-wifi/ios3ds-wifi-fw.gm9", "tools/ios3ds-wifi/nwmfw.py",
     "scripts/cydia.py", "scripts/certs.py", "scripts/music.py", "scripts/carryover.py", "scripts/crashlogs.py", "rootfs/recipe.json", "rootfs/cydia.json", "rootfs/cydia-2.x.json",
     "rootfs/files/*", "rootfs/certs/roots.pem", "rootfs/certs/roots-ec.pem",

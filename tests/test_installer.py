@@ -133,6 +133,9 @@ class TestReleasePackaging(unittest.TestCase):
     def test_zip_installer_and_other_version_docs(self):
         self.assertIn("docs/other-versions.md", mkrelease.SOURCES)
         self.assertIn("scripts/install.py", mkrelease.SOURCES)
+        # 2.2.1's iTunesDB helper must be buildable from the release zip.
+        self.assertIn("tools/music-itdb/Makefile", mkrelease.SOURCES)
+        self.assertIn("tools/music-itdb/mkitdb.c", mkrelease.SOURCES)
         self.assertTrue(os.path.isfile(os.path.join(ROOT, "docs", "other-versions.md")))
         self.assertIn("runpy.run_path", mkrelease.INSTALL_WRAPPER)  # forwards --ios
 

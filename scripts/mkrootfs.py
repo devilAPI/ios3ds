@@ -312,8 +312,17 @@ def build(staging, out, recipe_path=None, verbose=True, hfsplus=None, rootfs_add
         if recipe.get("music_legacy_db"):
             legacy_db = os.path.join(ROOT, "build", "mkitdb")
             if not os.path.exists(legacy_db):
-                raise SystemExit("[mkrootfs] this firmware needs iOS 2.x's iTunesDB; "
-                                 "run 'make music-itdb' first (libgpod-dev)")
+                # Build it here when the source is present (the release zip now
+                # ships tools/music-itdb); only libgpod-dev is needed.
+                mk = os.path.join(ROOT, "tools", "music-itdb")
+                if os.path.isfile(os.path.join(mk, "Makefile")):
+                    r = subprocess.run(["make", "-C", mk, "OUT=" + legacy_db],
+                                       capture_output=True, text=True)
+                    if r.returncode and verbose:
+                        print(r.stdout, r.stderr)
+                if not os.path.exists(legacy_db):
+                    raise SystemExit("[mkrootfs] this firmware needs iOS 2.x's iTunesDB; "
+                                     "install libgpod-dev and run 'make music-itdb' first")
         music_mod.apply(out, hfs, music, test_song, verbose, legacy_db,
                         bool(recipe.get("music_wav_test")))
     if recipe.get("disable_daemons"):

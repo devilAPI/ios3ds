@@ -123,7 +123,9 @@ for the full table.
   8/8 and a typed URL loads. Fake GPS works through 2.x dylib builds.
 - `ios3ds-tone`, headphone route, keyboard click and the PCM test song work;
   the microphone is **off** (no VirtualAudio patch, no built-in mic in N72's
-  routing database). The accelerometer reports orientation changes. No
+  routing database). The test song needs the iTunesDB helper
+  (`tools/music-itdb`, libgpod-dev): the installer now builds it from the
+  release zip; if that fails, run `make music-itdb`. The accelerometer reports orientation changes. No
   Camera.app and no CoreMotion on this firmware; the camera shim still
   streams frames from both sensors, and `hwtest=2` reports the cameras PASS
   under QEMU's hardware-realistic timing (re-log 153).
