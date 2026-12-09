@@ -6,6 +6,8 @@
    calendar reads it during boot). enable = boot.cfg mcu, rtc_offset = boot.cfg
    rtc_offset (seconds added to the RTC to get UTC). */
 void mcu_init(u32 shim_pa, bool enable, int32_t rtc_offset, u32 hz);
+/* FAT date/time for FatFs before mcu_init runs (0 = RTC unreadable) */
+u32 mcu_fat_time(void);
 /* boot.cfg mcu_acc=0: the shim hides the accelerometer from iOS (after mcu_init) */
 void mcu_config_acc(bool on);
 /* power saving while iOS' screen is off (docs/mcu.md section 9) */

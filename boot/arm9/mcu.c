@@ -110,6 +110,29 @@ static bool read_rtc(void)
     return true;
 }
 
+/* FAT timestamp for FatFs (log file names/archived logs): read the MCU's BCD
+   RTC directly, before mcu_init() runs (SD mount happens first).  Returns
+   0 when the RTC is unreadable, so FatFs keeps its compile-time fallback. */
+u32 mcu_fat_time(void)
+{
+    static u32 cached;
+    u8 raw[7];
+    if (cached) return cached;
+    i2c_init(MCU_BUS);
+    if (!i2c_read(MCU_BUS, MCU_DEV, R_RTC, raw, 7)) return 0;
+    u32 y = 2000u + (u32)(raw[6] >> 4) * 10u + (raw[6] & 15);
+    u32 mo = (u32)(raw[5] >> 4) * 10u + (raw[5] & 15);
+    u32 d = (u32)(raw[4] >> 4) * 10u + (raw[4] & 15);
+    u32 h = (u32)(raw[2] >> 4) * 10u + (raw[2] & 15);
+    u32 mi = (u32)(raw[1] >> 4) * 10u + (raw[1] & 15);
+    u32 s = (u32)(raw[0] >> 4) * 10u + (raw[0] & 15);
+    if (y < 1980 || y > 2107 || mo < 1 || mo > 12 || d < 1 || d > 31 ||
+        h > 23 || mi > 59 || s > 59)
+        return 0;
+    cached = (y - 1980u) << 25 | mo << 21 | d << 16 | h << 11 | mi << 5 | (s >> 1);
+    return cached;
+}
+
 static bool read_batt(void)
 {
     u8 b[6];

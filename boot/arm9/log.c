@@ -186,6 +186,7 @@ int log_mount_sd(char *why, u32 whylen)
         return -1;
     }
     f_mkdir("0:/ios3ds");
+    f_mkdir(LOG_DIR);             /* exists from the first boot, even before an older log */
     log_archive_prev();
     /* keep the previous boot's log as log_prev.txt (8.3: LOG_PREV.TXT) */
     f_unlink("0:/ios3ds/log_prev.txt");
@@ -203,6 +204,7 @@ int log_mount_sd(char *why, u32 whylen)
         pending_len = 0;
     }
     if (log_archived[0]) log_color(CON_WHITE, "[log] older boot's log kept as sd:%s\n", log_archived);
+    log_color(CON_WHITE, "[log] this boot: sd:/ios3ds/log.txt; every older boot is kept in sd:/ios3ds/logs/\n");
     return 0;
 }
 

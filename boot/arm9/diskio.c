@@ -2,8 +2,18 @@
 #include "fatfs/ff.h"
 #include "fatfs/diskio.h"
 #include "sdmmc.h"
+#include "mcu.h"
 
 static bool inited;
+
+/* FatFs asks for the current time when it creates or renames a file.  The log
+   archive names use the RTC line, but the file's own FAT timestamp used to be
+   the compile-time FF_NORTC date (11 Jan 2024 00:00 in issue 1 reports). */
+DWORD get_fattime(void)
+{
+    DWORD t = mcu_fat_time();
+    return t ? t : ((DWORD)(2024 - 1980) << 25 | (DWORD)1 << 21 | (DWORD)1 << 16);
+}
 
 DSTATUS disk_status(BYTE pdrv)
 {
