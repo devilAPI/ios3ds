@@ -341,7 +341,13 @@ where it stops; the last lines before a failure are always
 polled at most 1000 times; the 100 ms after the warm reset no longer blocks
 the monitor (state BMI waits on the clock); firmware start 3 s, HTC_READY and
 WMI_READY 5 s each, a 30 s watchdog over the whole bring-up, the boot-time
-scan 10 s, an iOS scan without SCAN_COMPLETE is published after 10 s. A
+scan 10 s, an iOS scan without SCAN_COMPLETE is published after 10 s. **Issue
+1, 2026-12-09:** after ~5 minutes one data frame could stay in `A.rxlen`
+because iOS had stopped reading (link down); every state then skipped
+`pump()` and `SCAN_COMPLETE` (and later WMI events) sat unread, so Settings
+showed no networks. The state machine now always pumps; a further data frame
+is dropped (`rx_drop`, first/256th logged) while the management events keep
+flowing, and a WMI disconnect clears the stale frame. A
 failure parks the chip in reset and only sets state `failed`; md0, the GPU
 mirror and iOS keep running. `monitor: one driver step took <n> ms` reports
 every new maximum of 20 ms or more, i.e. how long block I/O waited on Wi-Fi.

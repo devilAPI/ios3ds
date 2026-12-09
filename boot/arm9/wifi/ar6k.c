@@ -120,6 +120,7 @@ static struct {
     u8 found, group_crypt;          /* scan result; WMI group crypto type */
     u8 rxframe[NET_FRAME_MAX];      /* one converted frame waiting for rx() */
     u32 rxlen;
+    u32 rx_drop;                    /* data frames dropped because that slot was still full */
     u8 ep_wmi, ep_data;             /* endpoints the firmware assigned */
     /* HTC credits (ath6kl htc_mbox.c): the target owns a pool of credits of
        cred_sz bytes; a message consumes ceil(padded_len / cred_sz) of them and
@@ -1136,6 +1137,7 @@ static void on_wmi(const u8 *b, u32 len)
         break;
     case WMI_EV_DISCONNECT:
         /* u16 802.11 reason/status, u8 bssid[6], u8 WMI reason (ath6kl) */
+        A.rxlen = 0;                    /* a frame from the dead link must not block the next one */
         A.disc_reason = n >= 9 ? d[8] : 0;
         A.disc_code = n >= 2 ? (u16)(d[0] | d[1] << 8) : 0;
         A.link_seq++;
@@ -1303,9 +1305,20 @@ static void pump_body(u32 type, const u8 *body, u32 n)
                them got us deauthenticated with 802.11 reason 16 (hardware run 23) */
             if (T.security == WIFI_SEC_WPA2 && (A.state == NET_ST_AUTH || A.state == NET_ST_UP))
                 on_eapol(eth, len);
-        } else if (A.state == NET_ST_UP && !A.rxlen) {
-            memcpy(A.rxframe, eth, len);
-            A.rxlen = len;
+        } else if (A.state == NET_ST_UP) {
+            if (!A.rxlen) {
+                memcpy(A.rxframe, eth, len);
+                A.rxlen = len;
+            } else {
+                /* A stale frame (the interface went down before iOS read it)
+                   used to stop all pumping, which also hid SCAN_COMPLETE and
+                   left Settings without networks (issue 1, 2026-12-09).
+                   Keep the waiting frame, drop this one, and keep the
+                   management events flowing. */
+                A.rx_drop++;
+                if (A.rx_drop == 1 || !(A.rx_drop & 255))
+                    DIAG("htc: dropped a data frame (#%u): iOS has not read the previous one", A.rx_drop);
+            }
         }
     }
 }
@@ -1764,17 +1777,20 @@ static u32 ar6k_step(void)
            the firmware search; after a disconnect: reconnect when due */
         if (!A.scan_done && now_ms() - A.t_state > 10000) do_connect();
         if (A.reconnect_at && (int)(now_ms() - A.reconnect_at) >= 0) do_connect();
-        if (!A.rxlen) pump();
+        pump();
         break;
     case NET_ST_HTC: case NET_ST_WMI:
         /* the firmware announces itself (HTC_READY) and WMI (WMI_READY)
            within milliseconds; give up after 5 s instead of waiting forever */
         if (now_ms() - A.t_state > 5000)
             return fail(-111, A.state == NET_ST_HTC ? "firmware start (no HTC_READY)" : "WMI start (no WMI_READY)");
-        if (!A.rxlen) pump();
+        pump();
         break;
     case NET_ST_AUTH: case NET_ST_UP: case NET_ST_IDLE:
-        if (!A.rxlen) pump();       /* keep a data frame until rx() took it */
+        /* Always run the mailbox: WMI_EV_SCAN_COMPLETE must arrive even while
+           one data frame waits for rx() (issue 1, 2026-12-09).  pump_body()
+           drops a further data frame instead of overwriting that one. */
+        pump();
         break;
     default:
         break;
