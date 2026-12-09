@@ -114,6 +114,7 @@ test:
 	$(CC) -std=gnu11 -Wall -Wextra -O1 -Iboot/common -o $(BUILD)/test_als tests/test_als.c -lm && $(BUILD)/test_als
 	$(CC) -std=gnu11 -Wall -Wextra -O1 -Iboot/common -Iboot/arm9 -o $(BUILD)/test_blkcache tests/test_blkcache.c boot/arm9/blkcache.c && $(BUILD)/test_blkcache
 	$(CC) -std=gnu11 -Wall -Wextra -O1 -Iboot/common -o $(BUILD)/test_kernel_ver tests/test_kernel_ver.c && $(BUILD)/test_kernel_ver
+	$(CC) -std=gnu11 -Wall -Wextra -O1 -Itools/ios3ds-launcher -o $(BUILD)/test_launcher_slots tests/test_launcher_slots.c tools/ios3ds-launcher/slots.c && $(BUILD)/test_launcher_slots
 	$(PYTHON) scripts/check-stub-symbols.py
 
 release:

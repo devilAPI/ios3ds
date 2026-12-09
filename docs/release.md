@@ -13,7 +13,7 @@ How the release zip is built, what is in it, and why nothing in it is Apple's. F
 
 | Job | Environment | Produces (artifact) |
 |---|---|---|
-| `firm` | `devkitpro/devkitarm` container | `build/boot/ios3ds.firm`, `VERSION`; `build/shim/shim.bin` + `gpu.bin` (`make shim`); `build/launcher/ios3ds.3dsx` (`make launcher`) |
+| `firm` | `devkitpro/devkitarm` container | `build/boot/ios3ds.firm`, `VERSION`; `build/shim/shim.bin` + `gpu.bin` (`make shim`); `build/launcher/ios3ds.3dsx` (`make launcher`, with `LAUNCHER_CHANNEL=release` when the workflow has a version, otherwise `main`) |
 | `userland` | ubuntu-24.04 + cached `build/toolchain` (key: hash of `scripts/build-ios-toolchain.sh`) | `build/rootfs-add/`: `ios3ds-input`, `ios3ds-sample`, `ios3ds-gltest`, `ios3ds-wifid`, `MBXGLEngine` (our GL engine) |
 | `test` | ubuntu-24.04 | `make test` (Python unit tests, PICA, GL host test, Wi-Fi host tests) |
 | `package` | ubuntu-24.04 | static `hfsplus`; `ios3ds-<version>.zip` (`scripts/mkrelease.py`); then `install.py --check` from the unpacked zip |
@@ -42,12 +42,28 @@ ios3ds-<version>/
   install.py                      runs scripts/install.py
   INSTALL.md README.md LICENSE    (INSTALL.md as docs/INSTALL.md)
   docs/other-versions.md          user guide for the experimental 4.1/3.1.3/2.2.1 installs
+  docs/launcher.md                launcher v2: theme, touch, updater, multi-boot slots
   prebuilt/                       our builds + MANIFEST.json (size, sha256, origin of each)
   scripts/ kernel/ rootfs/ tools/ the installer's Python scripts, patch recipes and launchd plists
   src/xpwn-hfsplus/               source of prebuilt/hfsplus-linux-x86_64 (GPL-3.0)
 ```
 
 `install.py IPSW SD` runs `fwprep.py` (keys from api.ipsw.me, as in a repo build), then `mksd.py` with the prebuilt payload, shim, launcher and rootfs binaries (`--firm/--launcher/--prebuilt/--rootfs-add/--hfsplus`). The output is the same as `make sd`.
+
+## Launcher update channel
+
+`make launcher` compiles the launcher's updater channel and build id in:
+
+- normal `build.yml` pushes/PRs use `LAUNCHER_CHANNEL=main`; **Update** checks
+  the newest commit on `main` and compares its SHA with the compiled commit.
+- `release.yml` calls `build.yml` with the release version, so the same job
+  builds the `.3dsx` with `LAUNCHER_CHANNEL=release`; **Update** checks the
+  newest GitHub release and compares its tag with the compiled tag.
+
+The launcher's **Download** button (release channel only) saves the release
+zip under `sd:/ios3ds/updates/`; it does not install it, because a `.3dsx`
+cannot replace the release files by itself. A local build can opt in with
+`make launcher CHANNEL=release`. See [launcher.md](launcher.md).
 
 ## Version choice in the release
 

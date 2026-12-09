@@ -109,19 +109,25 @@ Without an SD card path, the files go to `ios3ds-sd/`. Copy what is **inside** t
 
 ### 3. Start it
 
-Open the **Homebrew Launcher**, start **ios3ds** and press **A**. The 3DS reboots into iOS.
+Open the **Homebrew Launcher**, start **ios3ds** and tap **Launch iOS 4.2.1** (or press **A**). The 3DS reboots into iOS.
+
+The launcher has a legacy-iOS interface with touch, an **Info** page and an
+**Update** page. A release build checks GitHub for a newer release; the normal
+main build checks the newest `main` commit. See
+[docs/launcher.md](docs/launcher.md) for the pages and the optional
+multi-boot setup with up to three extra root filesystems.
 
 Alternatively, hold **START** while powering on and pick `ios3ds` in Luma's chainloader menu.
 
 **First start:**
-- The launcher copies your console's Wi-Fi firmware to the card, reading it only. It shows `Wi-Fi firmware: reading NWM .code ...`, writes one file, `ios3ds/nwm.code`, and skips this step afterwards.
+- The launcher copies your console's Wi-Fi firmware to the card, reading it only. It writes one file, `ios3ds/nwm.code`, and skips this step afterwards.
 - The bottom screen shows the version, `SD ok`, `ARM11 ok` and a short countdown (1 s). Press **A** to skip it and start XNU at once, or hold **B** to stop in the monitor. Set `boot_delay=0` in `boot.cfg` to skip it on every boot.
 - The top screen scrolls a boot log. After about a minute the iOS home screen appears.
 - iOS is upright, so turn the 3DS 90° clockwise. The bottom screen shows a copy of iOS that you tap with the stylus.
 
 > **Wi-Fi:** in iOS, open Settings → Wi-Fi and pick your network.
 >
-> If the launcher showed a red `Wi-Fi fw: ...` line, copy the firmware once with GodMode9 instead:
+> If the launcher's Wi-Fi firmware step failed (it briefly shows the reason; `ios3ds/wififw-status.txt` keeps it), copy the firmware once with GodMode9 instead:
 > 1. Hold START while powering on and choose GodMode9.
 > 2. Press HOME → `Scripts...` → `ios3ds-wifi-fw`, then confirm with A.
 >
@@ -344,7 +350,7 @@ is in [docs/multi-version.md](docs/multi-version.md) §6.9.
 Optional:
 - `make qemu` builds the emulator, about 10 minutes.
 - `make emu` boots `build/sd.img` in it.
-- `make launcher` builds `ios3ds.3dsx` and needs devkitARM + libctru.
+- `make launcher` builds `ios3ds.3dsx` and needs devkitARM + libctru; add `CHANNEL=release` so the updater checks releases instead of `main`.
 - `make release` builds the release zip ([docs/release.md](docs/release.md)).
 
 **No Apple files in this repository.** You supply the IPSW, and everything Apple-derived is generated into `build/` (gitignored). The patch recipes hold only addresses and the few original bytes needed to check that the right firmware is being patched.
@@ -357,6 +363,7 @@ Optional:
 | [other-versions.md](docs/other-versions.md) | **user guide**: install 4.1/3.1.3/2.2.1 from a release zip, IPSWs and sha1s, experimental status, GPU flags |
 | [multi-version.md](docs/multi-version.md) | other iOS versions (4.1/3.1.3/2.2.1 QEMU status and driver matrix), 1.x feasibility |
 | [real-hardware.md](docs/real-hardware.md) | testing safely on a console |
+| [launcher.md](docs/launcher.md) | Homebrew Launcher v2: theme, touch, Info/Update pages, updater channels, optional multi-boot rootfs slots |
 | [emulator.md](docs/emulator.md) | the QEMU `nintendo3ds` machine, Azahar |
 | [gpu.md](docs/gpu.md) · [pica200.md](docs/pica200.md) | OpenGL ES engine, CoreAnimation and the screen copy on the PICA200 |
 | [perf.md](docs/perf.md) | Old 3DS frame drops: folder open / Safari profiling, the `[perf]` frame histogram, `emu/perf.py` |

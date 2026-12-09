@@ -65,6 +65,7 @@ SOURCES = [
     "scripts/cydia.py", "scripts/certs.py", "scripts/music.py", "scripts/carryover.py", "scripts/crashlogs.py", "rootfs/recipe.json", "rootfs/cydia.json", "rootfs/cydia-2.x.json",
     "rootfs/files/*", "rootfs/certs/roots.pem", "rootfs/certs/roots-ec.pem",
     "README.md", "LICENSE", "docs/INSTALL.md", "docs/other-versions.md",
+    "docs/launcher.md",
 ]
 XPWN_FILES = ["hfs/*.c", "common/abstractfile.c", "common/base64.c", "includes/**/*.h", "LICENSE",
               "README.markdown"]

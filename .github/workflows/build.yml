@@ -45,6 +45,9 @@ jobs:
       - name: Kernel shim (shim.bin + gpu.bin)
         run: make shim
       - name: Homebrew Launcher app (ios3ds.3dsx)
+        env:
+          LAUNCHER_CHANNEL: ${{ inputs.version != '' && 'release' || 'main' }}
+          LAUNCHER_VERSION: ${{ inputs.version }}
         run: make launcher
       - name: Summary
         run: |

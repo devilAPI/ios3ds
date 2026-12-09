@@ -421,6 +421,14 @@ def main():
     else:
         os.makedirs(sd, exist_ok=True)
         deploy(tree, sd)
+        # An update installs a new main boot.cfg: drop the launcher's saved
+        # copy and active-slot marker, or the next multi-boot switch would
+        # restore the previous main configuration.
+        for stale in ("active-slot.txt", "boot.cfg.main"):
+            p = os.path.join(sd, "ios3ds", stale)
+            if os.path.exists(p):
+                os.remove(p)
+                say("   removed stale ios3ds/%s" % stale)
     if not a.keep_work:
         shutil.rmtree(tree, ignore_errors=True)
         if not a.staging:

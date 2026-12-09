@@ -47,7 +47,7 @@ To get back: hold POWER ~3 s for a clean shutdown (iOS unmounts `rootfs.hfs`, th
 
 **Why a homebrew app can't launch a `.firm` directly:** the userland firmlaunch (pm `LaunchFirm` → `svcKernelSetState(0, …)`) is hooked by Luma's `patchFirmlaunches`. The hook always reloads the file Luma itself booted from (`launchedPath`) and skips the chainloader menu (Luma3DS `arm9/source/patches.c`, `main.c` FIRMLAUNCH branch).
 
-**What we do: `tools/ios3ds-launcher` → `sd:/3ds/ios3ds.3dsx`.** It is a launcher. It only renames files on the SD card, then reboots (once, before that, it copies the Wi-Fi firmware: if `ios3ds/nwm.code` is missing it reads NWM's `.code` read-only through Horizon's FS and writes that file; [wifi.md](wifi.md) §3.1):
+**What we do: `tools/ios3ds-launcher` → `sd:/3ds/ios3ds.3dsx`.** It is a launcher. v2 has a legacy-iOS (iOS 6 Slate & Felt) touch interface, an Info page, an updater and optional multi-boot slots; see [launcher.md](launcher.md). It only renames files on the SD card, then reboots (once, before that, it copies the Wi-Fi firmware: if `ios3ds/nwm.code` is missing it reads NWM's `.code` read-only through Horizon's FS and writes that file; [wifi.md](wifi.md) §3.1):
 
 1. create `ios3ds/swap.flg`;
 2. rename `boot.firm` (Luma) → `ios3ds/luma.firm`;
@@ -62,7 +62,15 @@ boot9strap then boots ios3ds directly. Our FIRM header sets boot9strap's screen-
 - Renames only, no copies, so no half-written `boot.firm` can exist.
 - Between the two renames there is no `sd:/boot.firm`, and boot9strap falls back to `ctrnand:/boot.firm`, which the 3ds.hacks.guide installs. If you skipped that step, the fix is copying `ios3ds/luma.firm` back to `boot.firm` on a PC.
 - After the swap, ios3ds boots and restores Luma.
-- If anything is left over, the launcher sees `ios3ds/luma.firm` on its next start and offers **Y: restore Luma**.
+- If anything is left over, the launcher sees `ios3ds/luma.firm` on its next start and offers **Y: restore Luma** (or the **Luma** tile).
+
+**Multi-boot:** the main 4.2.1 install in `ios3ds/` stays the default. Up to
+three extra root filesystems can be selected on the home screen: either
+`ios3ds/rootfs-2.hfs`/`rootfs-3.hfs`/`rootfs-4.hfs` for another disk that
+matches the installed kernel, or a complete `ios3ds/slots/1..3/` build with
+its own `boot.cfg`, kernel, shim and rootfs. The launcher saves the main
+configuration as `ios3ds/boot.cfg.main` before the first switch. Details and
+the exact file list are in [launcher.md](launcher.md).
 
 **To return to the HOME Menu:** hold POWER ~3 s for a clean shutdown, then power on; that boots Luma as usual. The ~10 s hardware cut remains as a last resort when iOS is unresponsive.
 
