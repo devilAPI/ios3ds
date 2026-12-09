@@ -7793,11 +7793,13 @@ release zip did not contain.
 - **3.1.3 and 2.2.1:** both panic immediately after the jump with
   `sleh_abort at interrupt context` (3.1.3 caller `_sleh_abort+0x450`,
   2.2.1 `_sleh_abort+0x308`). Disassembling the public 7E18 and 5H11a
-  kernels showed why: their `cpu_data` timer block is 4 bytes higher than
+  kernels suggested why: their `cpu_data` timer block is 4 bytes higher than
   4.x. `_s5l8900x_get_timebase` adds `+0x54/+0x58` (4.x `+0x50/+0x54`) and
   `_ml_set_decrementer` stores `+0x64` (4.x `+0x60`). The shim used the 4.x
   offsets, so every `set_decrementer` corrupted `cpu_data` at `+0x60`; the
-  first interrupt then hit the abort path.
+  first interrupt then hit the abort path. **The next hardware log (entry
+  166) still panicked at the same point**, so the offsets were wrong but not
+  the whole story.
 
 ### Fixes [V]
 
@@ -7817,7 +7819,8 @@ release zip did not contain.
   `[mic] 1 s` line.
 - `scripts/versions.py` + `scripts/mkboot.py` + `kernel/shim/entry.S`: new
   per-version `cpu_data_abstime_off`/`cpu_data_decrementer_off` (0x54/0x64 for
-  3.1.3 and 2.2.1; 4.x keeps 0x50/0x60). This is the 3.1.3/2.2.1 panic fix.
+  3.1.3 and 2.2.1; 4.x keeps 0x50/0x60). This was the first 3.1.3/2.2.1
+  panic attempt; entry 166 adds the timer/FIQ guard.
 - FAT timestamps: `FF_FS_NORTC = 0` and `get_fattime()` now reads the MCU RTC
   (`mcu_fat_time()`, cached) instead of using the compile-time
   `11.01.2024 00:00`. `log.c` creates `sd:/ios3ds/logs/` from the first boot.
@@ -7867,3 +7870,73 @@ release zip did not contain.
       `logs/*.log`: it must match the console clock, not 2024-01-11.
 - [ ] 2.2.1: `python3 install.py --ios 2.2.1 ...` must build/run `mkitdb`
       (libgpod-dev) without a manual download.
+
+## 166. Issue 1, sixth report: 2.2.1 still panics at `mig_table_max_displ`; timer/FIQ guard
+
+Report (Dec 9, build `m1-0.4.0-362-geb8356a`, iOS **2.2.1**): the new card
+shows the timestamp/log-folder fix, but still ends with
+
+```
+Darwin Kernel Version 9.4.1 ...
+standard timeslicing quantum is 10000 us
+vm_page_bootstrap: 62333 free pages and 3203 wired pages
+mig_table_max_displ = 79
+panic(cpu 0 caller 0xC0068D84): "sleh_abort at interrupt context"
+```
+
+### What changed / what did not [V]
+
+- The shim is the rebuilt one (`shim: 24052 bytes`, not 24068), and the boot
+  logs `[log] this boot: sd:/ios3ds/log.txt; every older boot is kept in
+  sd:/ios3ds/logs/`; so the new payload reached the card.
+- The panic is at the **same** `_sleh_abort+0x308` as the previous 2.2.1 log,
+  with the same XNU lines before it. The `cpu_data` timer offsets were wrong
+  (entry 165), but fixing them did not move the crash.
+- `_fleh_fiq_s5l8900x` (`0xc006673c`) uses the FIQ-banked `r8` (cpu_data),
+  `r10` (timer base) and `r11`, loaded by `init_cpu_timebase` from
+  `cpu_data+0x70/+0x78/+0x7c`. `sleh_abort` only says "interrupt context"
+  (its `ml_at_interrupt_context()` test saw an interrupt-stack SP), so the
+  abort is inside the kernel's FIQ path or a C hook it calls, not the ARM9.
+- The remaining likely trigger is the **first timer IRQ before the kernel has
+  armed its own deadline/FIQ state**. Our `shim_init` enables GIC IRQ 29 and
+  the first `set_decrementer` can arrive after a stale/early timer event.
+
+### Fix [V]
+
+`kernel/shim/entry.S`, timer path:
+
+1. If `st_dec_calls == 0` (the kernel has never called `set_decrementer`), do
+   not enter XNU's FIQ handler; re-arm the private timer in 64 ticks and
+   return.
+2. Otherwise read the FIQ-banked `r9` through a short FIQ-mode switch and
+   require it to point into the kernel image (`r9 - VIRT_BASE <
+   0x08000000`). If not, defer the tick the same way. This turns a jump
+   through 0 into a harmless deferred tick and lets the timer start once
+   `init_cpu_timebase` has installed the handler.
+
+The check runs in IRQ mode with I/F masked; `r3` is saved on the shim's
+private IRQ stack and the interrupted `r0-r2` stay in `irq_save0..2`.
+
+### Verification [V]
+
+- `make test` passes (all Python and host C tests). No arm-none-eabi
+  toolchain is available here, so the shim itself was not rebuilt in this
+  worktree. **The tester must rebuild (`make sdimg IOS=2.2.1`), because the
+  old payload cannot contain this guard.**
+- 4.2.1 is unchanged: `st_dec_calls` is already nonzero before the first
+  timer and `r9` is valid, so the new branch is not taken.
+
+### Not done [G]
+
+- If 2.2.1 still panics after this, the next step is to log the FIQ frame
+  (`r8/r9/r10/r11`, interrupted PC/SPSR, IAR) from the shim before `mov pc,
+  r9`, then compare it with `_fleh_fiq_s5l8900x`. The `[probe]` dump after a
+  5 s stall already shows the GIC/timer state but not those registers.
+- 3.1.3 has not been retested with entry 165/166; it shares the 2.2.1 path.
+
+### Hardware checklist [G]
+
+- [ ] Rebuild 2.2.1 (`make firm`, `make sdimg IOS=2.2.1`) and boot.
+- [ ] If it still panics, wait ~10 s before powering off: the ARM9's
+      `[probe]` dump should appear and show the timer/GIC state.
+- [ ] Run the same rebuild for 3.1.3.

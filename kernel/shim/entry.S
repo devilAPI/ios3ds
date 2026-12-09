@@ -707,7 +707,30 @@ shim_irq_resume:
     mrs r2, spsr
     tst r2, #0x40                   @ FIQs masked where we interrupted?
     bne 3f
+    @ A stale timer IRQ from before the kernel armed its own deadline must not
+    @ run the FIQ handler either.
+    ldr r2, st_dec_calls
+    cmp r2, #0
+    beq 3f
+    @ Older kernels can arm the private timer before init_cpu_timebase has
+    @ installed the FIQ handler in r9 (issue 1, 2026-12-09: 2.2.1 still
+    @ panicked right after mig_table_max_displ).  Read r9_fiq; if it does not
+    @ point into the kernel, defer this tick instead of jumping through 0.
+    ldr sp, =aud_irq_stack_top
+    push {r3}
+    mrs r3, cpsr
+    orr r2, r3, #0xC0               @ keep I+F masked while switching modes
+    bic r2, r2, #0x1F
+    orr r2, r2, #0x11               @ FIQ mode
+    msr cpsr_c, r2
+    mov r2, r9                      @ FIQ-banked handler
+    msr cpsr_c, r3
+    pop {r3}
+    sub r2, r2, #VIRT_BASE
+    cmp r2, #0x08000000             @ inside the kernel image?
+    bhs 3f
     @ become an FIQ: lr_fiq = lr_irq, spsr_fiq = spsr_irq, then the vector's 'mov pc, r9'
+    mrs r2, spsr
     mov r0, lr
     mov r1, r2
     msr cpsr_c, #0xD1               @ FIQ mode, I+F masked
