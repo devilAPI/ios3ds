@@ -72,6 +72,15 @@ class TestVersions(unittest.TestCase):
         self.assertEqual(versions.virt_base("4.1"), 0x80000000)
         self.assertEqual(versions.get("2.2.1")["dt_delete"], ["arm-io/usb-otg"])
         self.assertEqual(versions.get().get("dt_delete", ()), ())
+        # 7E18's cpu_data timer block sits 4 bytes higher than 4.x.  The shim
+        # used the 4.x +0x50/+0x60 and corrupted cpu_data (hardware panic).
+        for v in ("3.1.3", "2.2.1"):
+            self.assertEqual(versions.get(v)["cpu_data_abstime_off"], 0x54)
+            self.assertEqual(versions.get(v)["cpu_data_decrementer_off"], 0x64)
+        with open(os.path.join(ROOT, "kernel", "shim", "entry.S")) as f:
+            shim = f.read()
+        self.assertIn("IOS3DS_CPU_DATA_ABSTIME_OFF", shim)
+        self.assertIn("IOS3DS_CPU_DATA_DECREMENTER_OFF", shim)
 
     def test_boot_cfg_overrides(self):
         """Only older versions override boot.cfg lines; 4.2.1/4.1 have none."""

@@ -669,6 +669,15 @@ time by `kernel/patcher.py`. Examples where offsets moved:
   original bytes rather than the 8C148 pattern. The IRQ handler's second
   instruction is `mrs sp,spsr` instead of `mrs sp,apsr`; the shim's
   `KERNEL_IRQ_CONT` is set to the instruction after both patched ones.
+- **[V] Hardware panic fixed:** the shim's timer hooks still used 4.x
+  `cpu_data` fields (+0x50/+0x54 abstime offset, +0x60 decrementer copy) on
+  7E18, which keeps them at +0x54/+0x58 and +0x64. Writing the 4.x +0x60 on
+  every `set_decrementer` corrupted `cpu_data`; the first console boot
+  panicked immediately with `sleh_abort at interrupt context` (2026-12-09
+  log). `scripts/versions.py` now carries `cpu_data_abstime_off`/
+  `cpu_data_decrementer_off`, `mkboot.py` passes them, and `entry.S` uses
+  macros. 5H11a (Darwin 9) has the same +0x54/+0x58 and +0x64, so both
+  experimental versions get the fix.
 - **[V]** The 7E18 `mdevstrategy` patch targets `0xc0074020`, not the similar
   `(dev,bp)` helper at `0xc0073f94`: a GDB trace of the root-mount loop showed
   `bdevsw[2]` installed with `0xc0074021` as its strategy entry, while the old

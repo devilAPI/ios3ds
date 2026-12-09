@@ -30,6 +30,9 @@ VERSIONS = {
     "2.2.1": {"build": "5H11a", "ipsw": "iPod2,1_2.2.1_5H11a_Restore.ipsw",
               "sha1": "9af5625ea34acdd8abeb6fce71a72651d0c815d5", "ba_version": 3,
               "virt_base": 0xC0000000, "irq_cont": 0xC006540C, "irq_spsr": True,
+              # Darwin 9 (5H11a) has the same +4 timer block as 7E18:
+              # _s5l8900x_get_timebase +0x54/+0x58, _ml_set_decrementer +0x64.
+              "cpu_data_abstime_off": 0x54, "cpu_data_decrementer_off": 0x64,
               "dt_delete": ["arm-io/usb-otg"],
               # (no_battery_ps is gone: the IOPMrootDomain free was
               # AppleEmbeddedAudio's PM handler, patch audio-pm-msg-no-store)
@@ -63,6 +66,12 @@ VERSIONS = {
               # device tree and HFS+ rootfs, so it is the genuine restore file.
               "sha1": "5f4f5c01eda2f811f73167e7d1f82dbeed82367b", "ba_version": 5,
               "virt_base": 0xC0000000, "irq_cont": 0xC0068458, "irq_spsr": True,
+              # 7E18's cpu_data timer block is 4 bytes higher than 4.x:
+              # _s5l8900x_get_timebase adds +0x54/+0x58, _ml_set_decrementer
+              # writes +0x64.  The shim must use these, not the 4.x +0x50/
+              # +0x60 (writing +0x60 there corrupted cpu_data and made the
+              # first hardware boot panic in interrupt context).
+              "cpu_data_abstime_off": 0x54, "cpu_data_decrementer_off": 0x64,
               # mic input: 7E18's VirtualAudio route (N82 slot, overlay) adds
               # no +23.65 dB like 4.2.1's N81 route, so the shim passes the
               # 3DS mic at unity (QEMU: 1000 -> 46.6 with 4.2.1's 2151)

@@ -116,6 +116,13 @@ def build_shim(outdir, staging=None, version=versions.DEFAULT, virt_base=None):
         flags += ["-DIOS3DS_SHIM_VA=0x%08x" % shim_va,
                   "-DIOS3DS_GPU_PART_VA=0x%08x" % (virt_base + (GPU_BIN_PA - PHYS_BASE)),
                   "-DIOS3DS_GM_BLOB_VA=0x%08x" % (virt_base + (GPU_BIN_PA + GPU_PART_SIZE - PHYS_BASE))]
+    # Older kernels keep the cpu_data timer fields at other offsets (3.1.3:
+    # +4); entry.S writes the decrementer copy and reads the abstime offset.
+    info = versions.get(version)
+    if "cpu_data_abstime_off" in info:
+        flags.append("-DIOS3DS_CPU_DATA_ABSTIME_OFF=0x%x" % info["cpu_data_abstime_off"])
+    if "cpu_data_decrementer_off" in info:
+        flags.append("-DIOS3DS_CPU_DATA_DECREMENTER_OFF=0x%x" % info["cpu_data_decrementer_off"])
     srcs = [os.path.join(sd, "entry.S"), os.path.join(sd, "blk.c"), os.path.join(sd, "gpu_glue.c"),
             os.path.join(sd, "quiet.c"),        # IOKit quiet at boot (docs/boot-perf.md)
             os.path.join(ROOT, "tools", "ios3ds-input", "shim", "input.c"),
